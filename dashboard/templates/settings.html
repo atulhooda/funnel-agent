@@ -109,6 +109,7 @@
     <div class="side-brand"><span class="side-logo" id="logo"></span> Funnel Agent</div>
     <nav class="side-nav">
       <a class="nav-item" href="/dashboard"><span id="ic-ov"></span> Overview</a>
+      <a class="nav-item" href="/inbox"><span id="ic-ib"></span> Inbox</a>
       <a class="nav-item" href="/insights"><span id="ic-in"></span> Insights</a>
       <a class="nav-item" href="/map"><span id="ic-mp"></span> Live map</a>
       <a class="nav-item active" href="/settings"><span id="ic-se"></span> Settings</a>
@@ -237,6 +238,7 @@
 <script>
   const P = {
     grid:'<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/>',
+    chat:'<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>',
     bars:'<path d="M3 3v18h18"/><rect x="7" y="11" width="3" height="6" rx="1"/><rect x="12" y="7" width="3" height="10" rx="1"/><rect x="17" y="14" width="3" height="3" rx="1"/>',
     globe:'<circle cx="12" cy="12" r="9"/><path d="M2 12h20"/><path d="M12 3a15 15 0 0 1 0 18 15 15 0 0 1 0-18z"/>',
     sliders:'<path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6"/>',
@@ -279,6 +281,7 @@
   function icons(){
     document.getElementById("logo").innerHTML=svg("spark",14);
     document.getElementById("ic-ov").innerHTML=svg("grid",16);
+    document.getElementById("ic-ib").innerHTML=svg("chat",16);
     document.getElementById("ic-in").innerHTML=svg("bars",16);
     document.getElementById("ic-mp").innerHTML=svg("globe",16);
     document.getElementById("ic-se").innerHTML=svg("sliders",16);

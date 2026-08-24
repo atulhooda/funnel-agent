@@ -118,6 +118,7 @@
     <div class="side-brand"><span class="side-logo" id="logo"></span> Funnel Agent</div>
     <nav class="side-nav">
       <a class="nav-item" href="/dashboard"><span id="ic-ov"></span> Overview</a>
+      <a class="nav-item" href="/inbox"><span id="ic-ib"></span> Inbox</a>
       <a class="nav-item active" href="/insights"><span id="ic-in"></span> Insights</a>
       <a class="nav-item" href="/map"><span id="ic-mp"></span> Live map</a>
       <a class="nav-item" href="/settings"><span id="ic-se"></span> Settings</a>
@@ -170,6 +171,7 @@
 <script>
   const P = {
     grid:'<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/>',
+    chat:'<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>',
     bars:'<path d="M3 3v18h18"/><rect x="7" y="11" width="3" height="6" rx="1"/><rect x="12" y="7" width="3" height="10" rx="1"/><rect x="17" y="14" width="3" height="3" rx="1"/>',
     trend:'<path d="M3 3v18h18"/><path d="m7 14 3-4 4 3 5-7"/>',
     eye:'<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7z"/><circle cx="12" cy="12" r="3"/>',
@@ -190,6 +192,7 @@
   function icons(){
     document.getElementById("logo").innerHTML = svg("spark",14);
     document.getElementById("ic-ov").innerHTML = svg("grid",16);
+    document.getElementById("ic-ib").innerHTML = svg("chat",16);
     document.getElementById("ic-in").innerHTML = svg("bars",16);
     document.getElementById("ic-mp").innerHTML = svg("globe",16);
     document.getElementById("ic-se").innerHTML = svg("sliders",16);

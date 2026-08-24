@@ -1,0 +1,631 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Funnel Agent · Inbox</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --bg:#f6f1e6; --surface:#fffdf7; --surface-2:#f1ead9; --hover:rgba(120,90,30,.05);
+      --ink:#332f27; --ink-2:#5f584b; --muted:#9a9081;
+      --grid:#e8e0cd; --line:#e6ddc8; --border:rgba(70,55,25,.15); --border-2:rgba(70,55,25,.075);
+      --amber:#c8892c; --amber-d:#b07620; --amber-l:#e3b45f; --link:#9a6410;
+      --good:#4a8f52; --good-t:#3c7a43; --warn:#c28f24; --warn-t:#9c7318; --crit:#c24a33; --crit-t:#a53d29;
+      --shadow:0 1px 2px rgba(80,60,25,.05), 0 2px 7px rgba(80,60,25,.045);
+      --r:14px;
+    }
+    * { box-sizing:border-box; } html,body { margin:0; }
+    body { background:radial-gradient(1150px 440px at 82% -12%, rgba(214,168,72,.20), transparent 62%), var(--bg);
+      background-attachment:fixed; color:var(--ink); font:14px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+      -webkit-font-smoothing:antialiased; }
+    svg { display:block; }
+    a { color:var(--link); }
+
+    /* layout + sidebar (shared with the other pages) */
+    .shell { display:flex; min-height:100vh; }
+    .sidebar { width:224px; flex:none; border-right:1px solid var(--border); background:var(--surface); padding:22px 14px; position:sticky; top:0; height:100vh; display:flex; flex-direction:column; }
+    .side-brand { display:flex; align-items:center; gap:9px; font-weight:660; font-size:15px; letter-spacing:-.01em; padding:2px 8px 20px; }
+    .side-logo { width:26px; height:26px; border-radius:8px; background:linear-gradient(180deg,var(--amber-l),var(--amber-d)); display:flex; align-items:center; justify-content:center; color:#fff; }
+    .side-nav { display:flex; flex-direction:column; gap:3px; }
+    .nav-item { display:flex; align-items:center; gap:10px; padding:9px 11px; border-radius:9px; color:var(--ink-2); text-decoration:none; font-size:13.5px; font-weight:520; }
+    .nav-item:hover { background:var(--hover); color:var(--ink); }
+    .nav-item.active { background:color-mix(in srgb,var(--amber) 15%,transparent); color:var(--link); font-weight:600; }
+    .nav-item svg { width:16px; height:16px; opacity:.9; }
+    .nav-badge { margin-left:auto; font-size:10.5px; font-weight:700; font-variant-numeric:tabular-nums;
+                 min-width:19px; text-align:center; padding:1px 6px; border-radius:999px;
+                 color:#fff9ef; background:var(--amber-d); }
+    .nav-badge:empty { display:none; }
+    .side-foot { margin-top:auto; padding:10px 11px 2px; color:var(--muted); font-size:11.5px; display:flex; align-items:center; gap:7px; }
+    .dot { width:7px; height:7px; border-radius:50%; background:var(--good); }
+    @media (max-width:760px){ .shell{ flex-direction:column; } .sidebar{ width:auto; height:auto; position:static; flex-direction:row; align-items:center; padding:12px 14px; } .side-brand{padding:0} .side-nav{flex-direction:row; margin-left:8px} .side-foot{margin-left:auto} }
+
+    /* An inbox is read in place, so the page itself never scrolls — the two
+       panes scroll independently inside the viewport. */
+    .app { flex:1; min-width:0; max-width:1240px; width:100%; margin:0 auto; padding:26px 26px 24px;
+           display:flex; flex-direction:column; height:100vh; }
+    .top { display:flex; justify-content:space-between; align-items:flex-start; gap:20px; margin-bottom:16px; flex-wrap:wrap; }
+    .top h1 { margin:0; font-size:21px; font-weight:640; letter-spacing:-.02em; }
+    .top .sub { margin-top:6px; color:var(--muted); font-size:12.5px; }
+    .controls { display:flex; align-items:center; gap:12px; }
+    .updated { color:var(--muted); font-size:12px; font-variant-numeric:tabular-nums; }
+    .btn { display:inline-flex; align-items:center; gap:7px; text-decoration:none; background:var(--surface-2); color:var(--ink); border:1px solid var(--border); border-radius:9px; padding:7px 13px; font:inherit; font-size:13px; font-weight:550; cursor:pointer; transition:background .15s,border-color .15s; }
+    .btn:hover { background:#f6efdf; border-color:rgba(70,55,25,.28); }
+    .btn:disabled { opacity:.5; cursor:default; }
+    .btn .ic { color:var(--muted); transition:transform .5s; }
+    .btn.spin .ic { transform:rotate(360deg); }
+
+    /* two panes */
+    .inbox { display:grid; grid-template-columns:344px 1fr; gap:16px; flex:1; min-height:0; }
+    .pane { background:var(--surface); border:1px solid var(--border); border-radius:var(--r);
+            box-shadow:var(--shadow); display:flex; flex-direction:column; overflow:hidden; min-height:0; }
+
+    /* conversation list */
+    .lhead { padding:11px 12px; border-bottom:1px solid var(--border); display:flex; flex-direction:column; gap:9px; }
+    .ftabs { display:inline-flex; gap:3px; background:var(--surface-2); border:1px solid var(--border); border-radius:9px; padding:3px; }
+    .ftab { font:inherit; font-size:11px; font-weight:640; border:none; background:transparent; color:var(--ink-2);
+            padding:4px 9px; border-radius:6px; cursor:pointer; display:inline-flex; align-items:center; gap:5px; flex:1; justify-content:center; }
+    .ftab:hover:not(.on) { background:var(--hover); }
+    .ftab.on { background:var(--surface); box-shadow:var(--shadow); color:var(--ink); cursor:default; }
+    .ftab .n { font-variant-numeric:tabular-nums; color:var(--muted); font-weight:600; }
+    .ftab.on .n { color:var(--link); }
+    .search { display:flex; align-items:center; gap:7px; background:var(--surface-2); border:1px solid var(--border); border-radius:9px; padding:0 10px; }
+    .search:focus-within { border-color:var(--amber); box-shadow:0 0 0 3px color-mix(in srgb,var(--amber) 16%,transparent); }
+    .search .si { color:var(--muted); display:flex; }
+    .search input { flex:1; min-width:0; border:none; background:transparent; outline:none; font:inherit; font-size:12.5px; color:var(--ink); padding:7px 0; }
+
+    .convs { flex:1; overflow-y:auto; min-height:0; }
+    .conv { display:flex; gap:10px; padding:11px 13px; border-bottom:1px solid var(--border-2); cursor:pointer; align-items:flex-start; }
+    .conv:hover { background:var(--hover); }
+    .conv.on { background:color-mix(in srgb,var(--amber) 12%,transparent); }
+    .conv.unread .cname { font-weight:660; }
+    .conv.unread .cprev { color:var(--ink-2); }
+    .av { width:32px; height:32px; border-radius:50%; flex:none; display:flex; align-items:center; justify-content:center;
+          font-size:12px; font-weight:650; background:var(--surface-2); border:1px solid var(--border); color:var(--ink-2); }
+    .av.anon { border-style:dashed; color:var(--muted); }
+    .cmain { min-width:0; flex:1; }
+    .crow1 { display:flex; align-items:baseline; gap:8px; }
+    .cname { font-size:13px; font-weight:540; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+    .ctime { margin-left:auto; flex:none; font-size:10.5px; color:var(--muted); font-variant-numeric:tabular-nums; }
+    .cprev { margin-top:2px; font-size:12px; color:var(--muted); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+    .cprev .dir { color:var(--muted); opacity:.8; }
+    .crow2 { margin-top:5px; display:flex; align-items:center; gap:6px; flex-wrap:wrap; }
+    .badge { flex:none; font-size:10.5px; font-weight:700; font-variant-numeric:tabular-nums; min-width:18px; text-align:center;
+             padding:1px 6px; border-radius:999px; color:#fff9ef; background:var(--amber-d); }
+
+    /* thread */
+    .thead { padding:13px 16px; border-bottom:1px solid var(--border); display:flex; align-items:center; gap:11px; background:var(--surface); flex:none; }
+    .twho { font-size:15px; font-weight:640; letter-spacing:-.01em; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+    .tsub { margin-top:4px; display:flex; align-items:center; gap:8px; flex-wrap:wrap; font-size:11.5px; color:var(--muted); }
+    .thead .backbtn { display:none; }
+    .tmsgs { flex:1; overflow-y:auto; min-height:0; padding:18px 18px 22px; display:flex; flex-direction:column; gap:9px;
+             background:linear-gradient(180deg, rgba(241,234,217,.35), rgba(241,234,217,.12)); }
+    .daysep { align-self:center; font-size:10.5px; letter-spacing:.05em; text-transform:uppercase; color:var(--muted); font-weight:600;
+              background:var(--surface); border:1px solid var(--border-2); border-radius:999px; padding:2px 11px; margin:8px 0 2px; }
+    .msg { max-width:min(74%,560px); display:flex; flex-direction:column; }
+    .msg.in { align-self:flex-start; }
+    .msg.out { align-self:flex-end; align-items:flex-end; }
+    .b { padding:9px 12px; border-radius:14px; font-size:13.5px; line-height:1.45; white-space:pre-wrap; overflow-wrap:anywhere; }
+    .msg.in .b { background:var(--surface); border:1px solid var(--border); border-bottom-left-radius:4px; color:var(--ink); }
+    .msg.out .b { background:linear-gradient(180deg,var(--amber),var(--amber-d)); color:#fff9ef; border-bottom-right-radius:4px; }
+    .msg.out.failed .b { background:var(--surface); border:1px solid color-mix(in srgb,var(--crit) 45%,transparent); color:var(--ink); }
+    .m-meta { margin-top:4px; font-size:10.5px; color:var(--muted); display:flex; align-items:center; gap:5px; font-variant-numeric:tabular-nums; }
+    .m-meta svg { width:11px; height:11px; }
+    .m-meta .read { color:var(--good-t); }
+    .m-meta .err { display:inline-flex; align-items:center; gap:3px; color:var(--crit-t); font-weight:600; cursor:help; }
+    .m-tag { font-size:9.5px; font-weight:700; letter-spacing:.04em; text-transform:uppercase;
+             padding:1px 5px; border-radius:5px; background:var(--surface-2); border:1px solid var(--border-2); color:var(--muted); }
+    /* Its own line above the text — the provider caption reads as prose and
+       would otherwise run straight into the attachment label. */
+    .m-media { display:flex; align-items:center; gap:5px; font-size:11.5px; opacity:.75; margin-bottom:5px; }
+
+    /* chips */
+    .chip { display:inline-flex; align-items:center; gap:5px; font-size:11px; font-weight:600; padding:3px 9px; border-radius:999px;
+            border:1px solid var(--border); background:var(--surface-2); color:var(--ink-2); white-space:nowrap; }
+    .chip svg { width:12px; height:12px; }
+    .chip.good { color:var(--good-t); background:color-mix(in srgb,var(--good) 15%,transparent); border-color:color-mix(in srgb,var(--good) 34%,transparent); }
+    .chip.warn { color:var(--warn-t); background:color-mix(in srgb,var(--warn) 15%,transparent); border-color:color-mix(in srgb,var(--warn) 34%,transparent); }
+    .chip.crit { color:var(--crit-t); background:color-mix(in srgb,var(--crit) 15%,transparent); border-color:color-mix(in srgb,var(--crit) 34%,transparent); }
+    .chip.tofu { color:#8a6a1e; background:rgba(200,150,50,.16); border-color:rgba(200,150,50,.32); }
+    .chip.mofu { color:#8a5712; background:rgba(200,140,40,.24); border-color:rgba(200,140,40,.42); }
+    .chip.bofu { color:#fff9ef; background:var(--amber-d); border-color:var(--amber); }
+    .chip.sm { font-size:10px; padding:1.5px 7px; }
+
+    /* composer */
+    .compose { flex:none; border-top:1px solid var(--border); padding:12px 14px 13px; background:var(--surface); }
+    .crow { display:flex; gap:10px; align-items:flex-end; }
+    #reply { flex:1; min-width:0; resize:none; font:inherit; font-size:13.5px; line-height:1.45; color:var(--ink);
+             background:var(--surface-2); border:1px solid var(--border); border-radius:11px; padding:9px 12px;
+             min-height:42px; max-height:150px; outline:none; }
+    #reply:focus { border-color:var(--amber); box-shadow:0 0 0 3px color-mix(in srgb,var(--amber) 16%,transparent); }
+    #reply:disabled { color:var(--muted); cursor:not-allowed; }
+    .sendbtn { flex:none; display:inline-flex; align-items:center; gap:7px; font:inherit; font-size:13px; font-weight:600;
+               color:#fff9ef; background:linear-gradient(180deg,var(--amber),var(--amber-d)); border:1px solid var(--amber-d);
+               border-radius:10px; padding:10px 15px; cursor:pointer; }
+    .sendbtn:hover:not(:disabled) { filter:brightness(1.05); }
+    .sendbtn:disabled { opacity:.45; cursor:not-allowed; }
+    .chint { margin-top:7px; font-size:11.5px; color:var(--muted); display:flex; align-items:center; gap:6px; flex-wrap:wrap; }
+    .cnote { display:flex; gap:9px; align-items:flex-start; padding:11px 12px; border-radius:11px; font-size:12.5px; line-height:1.5;
+             color:var(--ink-2); background:var(--surface-2); border:1px solid var(--border); }
+    .cnote svg { width:15px; height:15px; flex:none; margin-top:1px; color:var(--warn-t); }
+    .cnote b { font-weight:640; color:var(--ink); }
+    .cerr { margin-top:9px; padding:9px 11px; border-radius:9px; font-size:12.5px; line-height:1.45;
+            color:var(--crit-t); background:color-mix(in srgb,var(--crit) 10%,transparent);
+            border:1px solid color-mix(in srgb,var(--crit) 32%,transparent); }
+    .cerr:empty { display:none; }
+
+    /* shadow-mode warning strip */
+    .modebar { display:flex; align-items:center; gap:9px; margin-bottom:12px; padding:9px 13px; border-radius:11px;
+               font-size:12.5px; line-height:1.45; color:var(--warn-t);
+               background:color-mix(in srgb,var(--warn) 12%,transparent);
+               border:1px solid color-mix(in srgb,var(--warn) 34%,transparent); }
+    .modebar svg { width:15px; height:15px; flex:none; }
+    .modebar b { font-weight:660; }
+
+    .placeholder { flex:1; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:11px;
+                   color:var(--muted); text-align:center; padding:30px; }
+    .placeholder svg { width:30px; height:30px; opacity:.45; }
+    .placeholder .pt { font-size:13.5px; }
+    .empty { padding:26px 16px; color:var(--muted); text-align:center; font-size:12.5px; line-height:1.55; }
+
+    @media (max-width:900px){
+      .app { height:auto; padding:22px 16px 40px; }
+      .inbox { grid-template-columns:1fr; gap:14px; }
+      .pane.list { max-height:46vh; }
+      .pane.thread { min-height:66vh; }
+      /* One pane at a time on a phone: picking a thread hides the list. */
+      .inbox.picked .pane.list { display:none; }
+      .thead .backbtn { display:inline-flex; }
+    }
+  </style>
+</head>
+<body>
+<div class="shell">
+  <aside class="sidebar">
+    <div class="side-brand"><span class="side-logo" id="logo"></span> Funnel Agent</div>
+    <nav class="side-nav">
+      <a class="nav-item" href="/dashboard"><span id="ic-ov"></span> Overview</a>
+      <a class="nav-item active" href="/inbox"><span id="ic-ib"></span> Inbox <span class="nav-badge" id="nav-unread"></span></a>
+      <a class="nav-item" href="/insights"><span id="ic-in"></span> Insights</a>
+      <a class="nav-item" href="/map"><span id="ic-mp"></span> Live map</a>
+      <a class="nav-item" href="/settings"><span id="ic-se"></span> Settings</a>
+    </nav>
+    <div class="side-foot"><span class="dot"></span> ENGAGEO</div>
+  </aside>
+
+  <div class="app">
+    <div class="top">
+      <div>
+        <h1>Inbox</h1>
+        <div class="sub">Replies from leads, delivery receipts, and your answers — one thread per contact.</div>
+      </div>
+      <div class="controls">
+        <span class="updated" id="updated"></span>
+        <button class="btn" id="refresh" onclick="refresh()"><span class="ic" id="refic"></span> Refresh</button>
+      </div>
+    </div>
+
+    <div class="modebar" id="modebar" style="display:none"></div>
+
+    <div class="inbox" id="inbox">
+      <div class="pane list">
+        <div class="lhead">
+          <span class="ftabs" id="ftabs"></span>
+          <label class="search">
+            <span class="si" id="ic-search"></span>
+            <input type="search" id="conv-q" placeholder="Search name, number, message…"
+                   oninput="setQuery(this.value)" autocomplete="off">
+          </label>
+        </div>
+        <div class="convs" id="convs"></div>
+      </div>
+
+      <div class="pane thread" id="thread-pane">
+        <div id="thread-empty" class="placeholder">
+          <span id="ic-empty"></span>
+          <div class="pt">Pick a conversation to read it.</div>
+        </div>
+        <div class="thead" id="thead" style="display:none"></div>
+        <div class="tmsgs" id="tmsgs" style="display:none"></div>
+        <div class="compose" id="compose" style="display:none"></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+  // ---- tiny inline icon set (feather-style), matching the other pages ----
+  const P = {
+    grid:'<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/>',
+    bars:'<path d="M3 3v18h18"/><rect x="7" y="11" width="3" height="6" rx="1"/><rect x="12" y="7" width="3" height="10" rx="1"/><rect x="17" y="14" width="3" height="3" rx="1"/>',
+    globe:'<circle cx="12" cy="12" r="9"/><path d="M2 12h20"/><path d="M12 3a15 15 0 0 1 0 18 15 15 0 0 1 0-18z"/>',
+    sliders:'<path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6"/>',
+    spark:'<path d="M13 2 3 14h9l-1 8 10-12h-9l1-8z"/>',
+    chat:'<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>',
+    mail:'<rect x="2" y="4" width="20" height="16" rx="2"/><path d="m22 6-10 7L2 6"/>',
+    refresh:'<path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/>',
+    search:'<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>',
+    user:'<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/>',
+    send:'<path d="m22 2-7 20-4-9-9-4 20-7z"/>',
+    check:'<path d="M20 6 9 17l-5-5"/>',
+    checks:'<path d="M17 7 9.5 14.5 7 12"/><path d="M22 7l-7.5 7.5"/>',
+    clock:'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+    alert:'<path d="M12 9v4M12 17h.01"/><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/>',
+    lock:'<rect x="3" y="11" width="18" height="10" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>',
+    x:'<path d="M18 6 6 18M6 6l12 12"/>',
+    back:'<path d="m15 18-6-6 6-6"/>',
+    image:'<rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="m21 15-5-5L5 21"/>',
+    pin:'<path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/>',
+    ext:'<path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><path d="M15 3h6v6"/><path d="M10 14 21 3"/>',
+  };
+  const svg = (n,s=16)=>`<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${P[n]||''}</svg>`;
+  const esc = s => (s==null?"":String(s)).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+
+  // Timestamps arrive as ISO instants. A value with no offset is UTC by
+  // convention here; without the Z, JS would read it as local time.
+  const parseTs = s => {
+    if(!s) return null;
+    const d = new Date(/([zZ]|[+-]\d{2}:?\d{2})$/.test(s) ? s : s+"Z");
+    return isNaN(d.getTime()) ? null : d;
+  };
+  const clock   = s => { const d=parseTs(s); return d ? d.toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'}) : ""; };
+  const dayName = s => {
+    const d=parseTs(s); if(!d) return "";
+    const today=new Date(), y=new Date(today.getTime()-86400000);
+    const same=(a,b)=>a.toDateString()===b.toDateString();
+    if(same(d,today)) return "Today";
+    if(same(d,y))     return "Yesterday";
+    return d.toLocaleDateString([], {weekday:'short', month:'short', day:'numeric'});
+  };
+  const shortAgo = s => {
+    const t=parseTs(s); if(!t) return "";
+    const d=Math.max(0,Math.round((Date.now()-t.getTime())/1000));
+    if(d<60)    return d+"s";
+    if(d<3600)  return Math.round(d/60)+"m";
+    if(d<86400) return Math.round(d/3600)+"h";
+    if(d<604800)return Math.round(d/86400)+"d";
+    return parseTs(s).toLocaleDateString([], {month:'short', day:'numeric'});
+  };
+  // "3h 12m" — how much of the 24-hour window is left to answer in.
+  const fmtLeft = secs => {
+    if(secs==null || secs<=0) return "";
+    const h=Math.floor(secs/3600), m=Math.round((secs%3600)/60);
+    return h ? `${h}h${m?' '+m+'m':''}` : `${Math.max(1,m)}m`;
+  };
+
+  const get = async p => {
+    const r = await fetch(p);
+    if(!r.ok) throw new Error((await r.json().catch(()=>({}))).detail || ("HTTP "+r.status));
+    return r.json();
+  };
+  const post = async (p, body) => {
+    const r = await fetch(p, {method:"POST", headers:{"Content-Type":"application/json"},
+                             body: JSON.stringify(body||{})});
+    const data = await r.json().catch(()=>({}));
+    if(!r.ok) throw new Error(data.detail || ("HTTP "+r.status));
+    return data;
+  };
+
+  function fillIcons(){
+    document.getElementById("logo").innerHTML      = svg("spark",14);
+    document.getElementById("ic-ov").innerHTML     = svg("grid",16);
+    document.getElementById("ic-ib").innerHTML     = svg("chat",16);
+    document.getElementById("ic-in").innerHTML     = svg("bars",16);
+    document.getElementById("ic-mp").innerHTML     = svg("globe",16);
+    document.getElementById("ic-se").innerHTML     = svg("sliders",16);
+    document.getElementById("refic").innerHTML     = svg("refresh",15);
+    document.getElementById("ic-search").innerHTML = svg("search",13);
+    document.getElementById("ic-empty").innerHTML  = svg("chat",30);
+  }
+
+  // ---- state ---------------------------------------------------------------
+  let CONVS = [];
+  let SEL   = null;      // open conversation id
+  let THREAD = null;     // its loaded {conversation, lead, messages}
+  let FILTER = "all";    // all | unread | open
+  let QUERY  = "";
+  let LAST_MSG_ID = null;   // to decide whether to auto-scroll on refresh
+  let EXEC_MODE = null;     // live | shadow — whether a reply actually transmits
+
+  // WhatsApp gives bare E.164 digits; a '+' is what a human recognises.
+  const contactText = c => c.channel === "whatsapp" ? "+" + c.contact : c.contact;
+  const convName = c => c.lead_name || c.lead_email || contactText(c);
+  const initial  = c => { const n = c.lead_name || c.lead_email; return n ? n[0].toUpperCase() : ""; };
+
+  function stageChip(s){
+    const cls = {TOFU:"tofu", MOFU:"mofu", BOFU:"bofu"}[s];
+    return s ? `<span class="chip sm ${cls||''}">${esc(s)}</span>` : "";
+  }
+  function windowChip(w){
+    if(!w) return "";
+    if(w.open) return `<span class="chip sm good">${svg('clock',11)}open · ${esc(fmtLeft(w.seconds_left))} left</span>`;
+    return `<span class="chip sm">${svg('lock',11)}window closed</span>`;
+  }
+
+  // ---- conversation list ---------------------------------------------------
+  function matches(c){
+    if(FILTER === "unread" && !c.unread_count) return false;
+    if(FILTER === "open"   && !(c.window && c.window.open)) return false;
+    if(!QUERY) return true;
+    return [convName(c), c.contact, c.lead_email, c.last_body]
+      .filter(Boolean).join(" ").toLowerCase().includes(QUERY);
+  }
+
+  function renderTabs(){
+    const counts = {
+      all: CONVS.length,
+      unread: CONVS.filter(c=>c.unread_count>0).length,
+      open: CONVS.filter(c=>c.window && c.window.open).length,
+    };
+    document.getElementById("ftabs").innerHTML =
+      [["all","All"],["unread","Unread"],["open","Can reply"]].map(([k,label])=>
+        `<button class="ftab${FILTER===k?' on':''}" onclick="setFilter('${k}')" title="${
+           k==='open' ? 'Threads still inside WhatsApp’s 24-hour window' : ''
+         }">${label} <span class="n">${counts[k]}</span></button>`).join("");
+  }
+
+  function renderList(){
+    renderTabs();
+    const unread = CONVS.reduce((a,c)=>a+(c.unread_count||0),0);
+    const badge = document.getElementById("nav-unread");
+    badge.textContent = unread ? String(unread) : "";
+    document.title = unread ? `(${unread}) Funnel Agent · Inbox` : "Funnel Agent · Inbox";
+
+    const rows = CONVS.filter(matches);
+    document.getElementById("convs").innerHTML = rows.map(c=>{
+      const ini = initial(c);
+      const av = ini ? `<span class="av">${esc(ini)}</span>` : `<span class="av anon">${svg('user',14)}</span>`;
+      const dir = c.last_direction === "out" ? `<span class="dir">You: </span>` : "";
+      const prev = c.last_body ? dir + esc(c.last_body) : `<span class="dir">no messages yet</span>`;
+      const bits = [stageChip(c.funnel_stage), windowChip(c.window)].filter(Boolean).join(" ");
+      return `<div class="conv${SEL===c.id?' on':''}${c.unread_count?' unread':''}" onclick="selectConv(${c.id})">
+        ${av}
+        <div class="cmain">
+          <div class="crow1">
+            <span class="cname">${esc(convName(c))}</span>
+            <span class="ctime">${esc(shortAgo(c.last_message_at))}</span>
+          </div>
+          <div class="cprev">${prev}</div>
+          ${bits ? `<div class="crow2">${bits}</div>` : ""}
+        </div>
+        ${c.unread_count ? `<span class="badge">${c.unread_count}</span>` : ""}
+      </div>`;
+    }).join("") || `<div class="empty">${
+        QUERY ? "No conversation matches that search."
+      : FILTER === "unread" ? "Nothing unread — you’re caught up."
+      : FILTER === "open"   ? "No thread is inside the 24-hour window right now. A contact has to write first before free-form text will deliver."
+      : "No conversations yet. One opens the moment a lead replies on WhatsApp, or the agent sends them something."}</div>`;
+  }
+
+  function setFilter(f){ if(FILTER===f) return; FILTER=f; renderList(); }
+  function setQuery(q){ QUERY = q.trim().toLowerCase(); renderList(); }
+
+  // ---- thread --------------------------------------------------------------
+  async function selectConv(id){
+    if(SEL !== id){ SEL = id; THREAD = null; LAST_MSG_ID = null; }
+    location.hash = "#c" + id;
+    document.getElementById("inbox").classList.add("picked");
+    renderList();
+    await loadThread(true);
+    // Clearing the badge is a side effect of reading it, so it happens here
+    // rather than on a button nobody would press.
+    const conv = CONVS.find(c=>c.id===id);
+    if(conv && conv.unread_count){
+      conv.unread_count = 0;
+      renderList();
+      try { await post(`/api/conversations/${id}/read`); } catch(e){ /* badge reappears on the next poll */ }
+    }
+  }
+
+  function backToList(){
+    document.getElementById("inbox").classList.remove("picked");
+  }
+
+  async function loadThread(showLoading){
+    if(SEL == null) return;
+    const want = SEL;
+    if(showLoading && !THREAD){
+      document.getElementById("thread-empty").style.display = "";
+      document.getElementById("thread-empty").innerHTML = `<div class="pt">Loading…</div>`;
+    }
+    let data;
+    try { data = await get("/api/conversations/" + want); }
+    catch(e){
+      if(SEL !== want) return;
+      document.getElementById("thread-empty").style.display = "";
+      document.getElementById("thread-empty").innerHTML = `<div class="pt">Could not load this conversation: ${esc(e.message)}</div>`;
+      return;
+    }
+    if(SEL !== want) return;                 // switched threads while loading
+    THREAD = data;
+    renderThread();
+  }
+
+  function statusMeta(m){
+    if(m.direction === "in") return "";
+    if(m.status === "failed")
+      return `<span class="err" title="${esc(m.error||'')}">${svg('alert',11)} failed</span>`;
+    if(m.status === "read")      return `<span class="read">${svg('checks',11)}</span>`;
+    if(m.status === "delivered") return svg('checks',11);
+    if(m.status === "sent")      return svg('check',11);
+    return `<span title="not confirmed by the provider yet">${svg('clock',11)}</span>`;
+  }
+
+  function msgHtml(m){
+    const failed = m.status === "failed" ? " failed" : "";
+    const media = (m.media && m.media.type)
+      ? `<span class="m-media">${svg('image',12)}${esc(m.media.type)}${m.media.filename?` · ${esc(m.media.filename)}`:""}</span>` : "";
+    const tag = m.message_type && m.message_type !== "text"
+      ? `<span class="m-tag">${esc(m.message_type)}</span>` : "";
+    return `<div class="msg ${m.direction==='in'?'in':'out'}${failed}">
+      <div class="b">${media}${esc(m.body) || '<span style="opacity:.6">(no text)</span>'}</div>
+      <div class="m-meta">${tag}<span>${esc(clock(m.occurred_at))}</span>${statusMeta(m)}</div>
+    </div>`;
+  }
+
+  function renderThread(){
+    const c = THREAD.conversation, lead = THREAD.lead, msgs = THREAD.messages || [];
+    document.getElementById("thread-empty").style.display = "none";
+    const head = document.getElementById("thead"), box = document.getElementById("tmsgs");
+    head.style.display = ""; box.style.display = "";
+
+    const ini = initial({lead_name: c.lead_name || (lead||{}).name, lead_email: c.lead_email || (lead||{}).email});
+    const name = (lead && (lead.name || lead.email)) || contactText(c);
+    const sub = [
+      `<span class="chip sm">${svg(c.channel==='email'?'mail':'chat',11)}${esc(contactText(c))}</span>`,
+      lead ? stageChip(lead.funnel_stage) : "",
+      lead && lead.intent_score!=null ? `<span class="chip sm">intent ${lead.intent_score}</span>` : "",
+      windowChip(c.window),
+    ].filter(Boolean).join(" ");
+    head.innerHTML =
+      `<button class="btn backbtn" onclick="backToList()" aria-label="Back to list">${svg('back',15)}</button>`+
+      (ini ? `<span class="av">${esc(ini)}</span>` : `<span class="av anon">${svg('user',15)}</span>`)+
+      `<div style="min-width:0"><div class="twho">${esc(name)}</div><div class="tsub">${sub}</div></div>`+
+      (lead ? `<a class="btn" style="margin-left:auto" href="/dashboard#lead-${lead.id}" title="Open this lead’s full journey">${svg('ext',14)} Lead</a>` : "");
+
+    // The thread is repainted every 5s. Writing innerHTML resets scrollTop and
+    // drops any selection, so the poll only redraws when something actually
+    // changed — a new message, or a receipt moving sent -> delivered -> read.
+    const sig = c.id + "|" + msgs.map(m=>m.id+":"+m.status).join(",");
+    if(box.dataset.sig !== sig){
+      const newest = msgs.length ? msgs[msgs.length-1].id : null;
+      const prevTop = box.scrollTop;
+      const atBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 60;
+      let out = "", day = "";
+      msgs.forEach(m=>{
+        const d = dayName(m.occurred_at);
+        if(d !== day){ day = d; out += `<div class="daysep">${esc(d)}</div>`; }
+        out += msgHtml(m);
+      });
+      box.innerHTML = out || `<div class="empty">Nothing in this thread yet.</div>`;
+      box.dataset.sig = sig;
+      // Follow the conversation down when a message arrives or you were already
+      // at the bottom; otherwise hold the place you were reading.
+      if(newest !== LAST_MSG_ID || atBottom) box.scrollTop = box.scrollHeight;
+      else box.scrollTop = prevTop;
+      LAST_MSG_ID = newest;
+    }
+
+    renderComposer();
+  }
+
+  // The composer is rendered ONCE per thread and then only updated in place —
+  // rebuilding it on every 5s poll would wipe a half-typed reply.
+  function renderComposer(){
+    const c = THREAD.conversation;
+    const wrap = document.getElementById("compose");
+    wrap.style.display = "";
+    const open = !!(c.window && c.window.open);
+
+    if(wrap.dataset.conv !== String(c.id) || (wrap.dataset.open === "1") !== open){
+      wrap.dataset.conv = String(c.id);
+      wrap.dataset.open = open ? "1" : "0";
+      wrap.innerHTML = open
+        ? `<div class="crow">
+             <textarea id="reply" rows="1" placeholder="Write a reply…" oninput="growReply(this)"
+                       onkeydown="replyKey(event)"></textarea>
+             <button class="sendbtn" id="sendbtn" onclick="sendReply()">${svg('send',14)} Send</button>
+           </div>
+           <div class="chint" id="chint"></div>
+           <div class="cerr" id="cerr"></div>`
+        : `<div class="cnote">${svg('alert',15)}<div>
+             <b>The 24-hour window is closed.</b> WhatsApp only delivers free-form text within 24 hours of the
+             contact's own last message, so a reply typed here would be rejected by Meta. It reopens the moment
+             they write again — until then, reaching them takes an approved template.
+           </div></div>
+           <div class="cerr" id="cerr"></div>`;
+    }
+    if(open){
+      const hint = document.getElementById("chint");
+      const shadow = EXEC_MODE && EXEC_MODE !== "live"
+        ? ` · <b>not transmitted (shadow mode)</b>` : "";
+      if(hint) hint.innerHTML =
+        `${svg('clock',12)} <span>Window closes in <b>${esc(fmtLeft(c.window.seconds_left))}</b>${shadow}</span>`+
+        `<span style="margin-left:auto">Enter to send · Shift+Enter for a new line</span>`;
+    }
+  }
+
+  function growReply(el){
+    el.style.height = "auto";
+    el.style.height = Math.min(150, el.scrollHeight) + "px";
+  }
+  function replyKey(e){
+    if(e.key === "Enter" && !e.shiftKey){ e.preventDefault(); sendReply(); }
+  }
+
+  async function sendReply(){
+    const ta = document.getElementById("reply"), btn = document.getElementById("sendbtn");
+    const err = document.getElementById("cerr");
+    if(!ta || SEL == null) return;
+    const text = ta.value.trim();
+    if(!text) return;
+    ta.disabled = btn.disabled = true;
+    err.textContent = "";
+    try {
+      await post(`/api/conversations/${SEL}/reply`, {message: text});
+      ta.value = ""; growReply(ta);
+      await loadThread();
+      await refresh();                       // the list preview is now stale
+    } catch(e){
+      // The message is left in the box so it can be retried or copied out —
+      // clearing it on failure would lose what they wrote.
+      err.textContent = e.message;
+    } finally {
+      ta.disabled = btn.disabled = false;
+      ta.focus();
+    }
+  }
+
+  // ---- refresh loop --------------------------------------------------------
+  async function refresh(){
+    const btn = document.getElementById("refresh");
+    btn.classList.add("spin"); setTimeout(()=>btn.classList.remove("spin"), 600);
+    try {
+      const data = await get("/api/conversations");
+      CONVS = data.conversations || [];
+      renderList();
+      document.getElementById("updated").textContent = "updated " + new Date().toLocaleTimeString();
+    } catch(e){
+      document.getElementById("convs").innerHTML =
+        `<div class="empty">Could not load conversations: ${esc(e.message)}</div>`;
+    }
+  }
+
+  async function poll(){
+    await refresh();
+    if(SEL != null) await loadThread();
+  }
+
+  // In shadow mode the sender is a stub: the reply is recorded and shown in the
+  // thread exactly as a real one would be, but nothing reaches the contact. That
+  // has to be said out loud, or an operator will think they answered someone.
+  async function loadMode(){
+    try { EXEC_MODE = (await get("/api/settings")).execution_mode; }
+    catch(e){ return; }                      // not fatal — the inbox still works
+    const bar = document.getElementById("modebar");
+    if(EXEC_MODE && EXEC_MODE !== "live"){
+      bar.style.display = "";
+      bar.innerHTML = `${svg('alert',15)}<div><b>Shadow mode.</b> Replies are recorded and shown here, `+
+        `but nothing is transmitted to the contact. Switch execution mode to <b>live</b> in `+
+        `<a href="/settings">Settings</a> to actually send.</div>`;
+    } else {
+      bar.style.display = "none";
+    }
+    if(THREAD) renderComposer();
+  }
+
+  function openFromHash(){
+    const m = /^#c(\d+)$/.exec(location.hash || "");
+    if(m) selectConv(Number(m[1]));
+  }
+
+  document.addEventListener("keydown", e => { if(e.key === "Escape") document.activeElement.blur(); });
+  window.addEventListener("hashchange", openFromHash);
+
+  fillIcons();
+  loadMode();
+  refresh().then(openFromHash);
+  setInterval(poll, 5000);
+</script>
+</body>
+</html>

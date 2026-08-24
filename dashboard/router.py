@@ -1,7 +1,8 @@
 """Layer 5 — read-only dashboard.
 
-JSON routes plus one minimal HTML page (which consumes those JSON routes):
+JSON routes plus the HTML pages that consume them:
   GET /dashboard            the HTML page
+  GET /inbox                the two-way message inbox (data from messaging/)
   GET /api/overview         summary counts
   GET /api/leads            all leads: stage, intent, consent status
   GET /api/decisions        the decision log with reasoning + guardrail result
@@ -33,6 +34,7 @@ _TPL_DIR = pathlib.Path(__file__).resolve().parent / "templates"
 TEMPLATE = _TPL_DIR / "dashboard.html"
 INSIGHTS_TEMPLATE = _TPL_DIR / "insights.html"
 MAP_TEMPLATE = _TPL_DIR / "map.html"
+INBOX_TEMPLATE = _TPL_DIR / "inbox.html"
 SETTINGS_TEMPLATE = _TPL_DIR / "settings.html"
 
 LIVE_WINDOW_SECONDS = 24   # "live" if seen within this window (≈2.4× the 10s heartbeat, so no flicker)
@@ -90,6 +92,13 @@ async def dashboard_page() -> HTMLResponse:
 @router.get("/insights", response_class=HTMLResponse, include_in_schema=False)
 async def insights_page() -> HTMLResponse:
     return HTMLResponse(INSIGHTS_TEMPLATE.read_text(encoding="utf-8"))
+
+
+@router.get("/inbox", response_class=HTMLResponse, include_in_schema=False)
+async def inbox_page() -> HTMLResponse:
+    """The two-way inbox. Its data comes from the messaging layer's own
+    /api/conversations routes, so nothing is served from here but the page."""
+    return HTMLResponse(INBOX_TEMPLATE.read_text(encoding="utf-8"))
 
 
 def _reporting_timezone(requested: Optional[str], site_id: str) -> str:

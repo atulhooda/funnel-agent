@@ -38,6 +38,10 @@
     .nav-item:hover { background:var(--hover); color:var(--ink); }
     .nav-item.active { background:color-mix(in srgb,var(--blue) 15%,transparent); color:var(--blue-l); font-weight:600; }
     .nav-item svg { width:16px; height:16px; opacity:.9; }
+    .nav-badge { margin-left:auto; font-size:10.5px; font-weight:700; font-variant-numeric:tabular-nums;
+                 min-width:19px; text-align:center; padding:1px 6px; border-radius:999px;
+                 color:#fff9ef; background:var(--blue-d); }
+    .nav-badge:empty { display:none; }
     .side-foot { margin-top:auto; padding:10px 11px 2px; color:var(--muted); font-size:11.5px; display:flex; align-items:center; gap:7px; }
     @media (max-width:760px){
       .shell{ flex-direction:column; }
@@ -264,11 +268,16 @@
     .dbody{ overflow-y:auto; padding:8px 20px 32px; }
     .dbody .journey{ padding:12px 0 0; }
     .dsection{ margin-top:22px; }
-    .dsection > h3{ font-size:10.5px; letter-spacing:.07em; text-transform:uppercase; color:var(--muted); font-weight:650; margin:0 0 12px; padding-bottom:8px; border-bottom:1px solid var(--border-2); }
+    .dsection > h3{ display:flex; align-items:center; gap:8px; font-size:10.5px; letter-spacing:.07em; text-transform:uppercase; color:var(--muted); font-weight:650; margin:0 0 12px; padding-bottom:8px; border-bottom:1px solid var(--border-2); }
     .dcard{ border:1px solid var(--border); border-radius:11px; padding:12px 13px; margin-bottom:10px; background:var(--surface); }
     .dcard-h{ display:flex; align-items:center; gap:7px; flex-wrap:wrap; }
     .dcard-b{ margin-top:9px; font-size:12.5px; line-height:1.5; color:var(--ink-2); }
     .small{ font-size:11.5px; }
+    .convlink{ margin-left:auto; display:inline-flex; align-items:center; gap:5px; text-decoration:none;
+               font-size:11px; font-weight:640; letter-spacing:0; text-transform:none; }
+    .convlink:hover{ text-decoration:underline; }
+    .convlink .n{ font-size:10px; font-weight:700; padding:1px 6px; border-radius:999px;
+                  color:#fff9ef; background:var(--blue-d); }
   </style>
 </head>
 <body>
@@ -277,6 +286,7 @@
     <div class="side-brand"><span class="side-logo" id="logo"></span> Funnel Agent</div>
     <nav class="side-nav">
       <a class="nav-item active" href="/dashboard"><span id="ic-ov"></span> Overview</a>
+      <a class="nav-item" href="/inbox"><span id="ic-ib"></span> Inbox <span class="nav-badge" id="nav-unread"></span></a>
       <a class="nav-item" href="/insights"><span id="ic-in"></span> Insights</a>
       <a class="nav-item" href="/map"><span id="ic-mp"></span> Live map</a>
       <a class="nav-item" href="/settings"><span id="ic-se"></span> Settings</a>
@@ -408,6 +418,7 @@
   function fillIcons(){
     document.getElementById("logo").innerHTML = svg("spark",14);
     document.getElementById("ic-ov").innerHTML = svg("grid",16);
+    document.getElementById("ic-ib").innerHTML = svg("chat",16);
     document.getElementById("ic-in").innerHTML = svg("bars",16);
     document.getElementById("ic-mp").innerHTML = svg("globe",16);
     document.getElementById("ic-se").innerHTML = svg("sliders",16);
@@ -535,10 +546,17 @@
       `<button class="dclose" onclick="closeDrawer()" aria-label="Close">${svg('x',16)}</button>`;
     const dec=(window.__DEC||[]).filter(d=>d.lead_id===id);
     const msg=(window.__SENT||[]).filter(m=>m.lead_id===id);
+    // `msg` is the agent's own send log. If this lead has ever written back
+    // there is a real two-way thread as well — link straight to it.
+    const conv=(window.__CONVS||[]).find(c=>c.lead_id===id);
+    const convLink = conv
+      ? `<a class="convlink" href="/inbox#c${conv.id}">${svg('chat',12)} Open conversation`+
+        (conv.unread_count?`<span class="n">${conv.unread_count}</span>`:'')+`</a>`
+      : '';
     box.innerHTML =
       `<div class="journey" id="dj"></div>`+
       `<div class="dsection"><h3>Decisions · ${dec.length}</h3><div id="ddec"></div></div>`+
-      `<div class="dsection"><h3>Messages · ${msg.length}</h3><div id="dmsg"></div></div>`;
+      `<div class="dsection"><h3>Messages · ${msg.length}${convLink}</h3><div id="dmsg"></div></div>`;
     renderJourney(document.getElementById('dj'), j);
     document.getElementById('ddec').innerHTML = dec.length ? dec.map(decCard).join('') : '<div class="muted small">No decisions yet.</div>';
     document.getElementById('dmsg').innerHTML = msg.length ? msg.map(msgCard).join('') : '<div class="muted small">No messages — sends are stubbed in shadow mode.</div>';
@@ -923,11 +941,22 @@
       : "No leads yet."}</td></tr>`;
   }
 
+  function renderUnread(n){
+    const badge = document.getElementById("nav-unread");
+    if(badge) badge.textContent = n ? String(n) : "";
+  }
+
   async function refresh(){
     const btn=document.getElementById("refresh"); btn.classList.add("spin"); setTimeout(()=>btn.classList.remove("spin"),600);
     try{
-      const [L,D,S] = await Promise.all([get("/api/leads"),get("/api/decisions"),get("/api/sent-messages")]);
+      // Conversations are a different layer; if the inbox can't be read the
+      // rest of the dashboard still has to render, so it fails soft.
+      const [L,D,S,C] = await Promise.all([
+        get("/api/leads"), get("/api/decisions"), get("/api/sent-messages"),
+        get("/api/conversations").catch(()=>null),
+      ]);
       window.__DEC = D.decisions; window.__SENT = S.sent_messages;   // for the lead drawer
+      if(C){ window.__CONVS = C.conversations; renderUnread(C.unread); }
       window.__LEAD_COUNTS = L.counts;
       renderKpis(L.leads,D.decisions,S.sent_messages);
       renderFunnel(L.leads);
@@ -941,8 +970,16 @@
 
   document.addEventListener('keydown', e => { if(e.key==='Escape') closeDrawer(); });
 
+  // /dashboard#lead-42 opens that lead's drawer — how the inbox links back to
+  // the person behind a thread.
+  function openLeadFromHash(){
+    const m = /^#lead-(\d+)$/.exec(location.hash || "");
+    if(m) openLeadDetail(Number(m[1]));
+  }
+  window.addEventListener('hashchange', openLeadFromHash);
+
   fillIcons();
-  refresh();
+  refresh().then(openLeadFromHash);
   refreshLive();
   setInterval(refresh, 20000);      // leads + summary data
   setInterval(refreshLive, 3000);   // live-now panel (faster cadence)
