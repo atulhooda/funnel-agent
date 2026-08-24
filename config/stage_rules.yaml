@@ -65,7 +65,8 @@ rules:
         - { type: total, min_raw_pageviews: 1 }
       any:
         - { type: event, event_type: click, min_count: 1,
-            text_contains: ["book a call", "book a demo", "get started", "talk to sales", "schedule"] }
+            text_contains: ["book a call", "book a demo", "request a demo", "get started",
+                            "talk to sales", "schedule", "demo", "/experience"] }
         - { type: event, event_type: demo_request, min_count: 1 }
         - { type: event, event_type: contact_sales, min_count: 1 }
 
@@ -94,6 +95,16 @@ rules:
     when:
       all:
         - { type: section, name: pricing, min_seconds: 40 }
+
+  - name: Clicked through the whole site
+    stage: BOFU
+    intent_score: 70
+    when:
+      all:
+        # Raw, not qualified: the point is the clicking, not the dwell. Someone
+        # opening five pages and four links in one minute is shopping, even if
+        # they read none of them properly.
+        - { type: total, min_raw_pageviews: 5, min_clicks: 4 }
 
   - name: Evaluating — deep on solutions or features
     stage: MOFU
